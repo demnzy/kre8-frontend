@@ -596,15 +596,14 @@
 
   async function handleBreakdownClips() {
     if (!activeScript?.full_script) return;
-    if (!appState.requireApiKey()) return;
     try {
       isBreakingDown = true;
-      appState.showToast('Breaking script into scene cards...', 'info');
+      appState.showToast('Syncing scenes verbatim from script...', 'info');
       const res = await api.breakdownClips(activeScript.full_script, activeScript.target_duration_seconds);
       if (activeScript) {
         activeScript.clips = res.clips;
       }
-      appState.showToast('Parsed script into independent scenes!', 'success');
+      appState.showToast('Synced scenes word-for-word!', 'success');
     } catch (e: any) {
       appState.showToast(e.message || 'Breakdown failed', 'error');
     } finally {
