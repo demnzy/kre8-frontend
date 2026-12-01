@@ -71,6 +71,10 @@ export interface UserPreferences {
   preferred_tone?: string;
   preferred_platforms: string[];
   weekly_post_goal: number;
+  default_script_duration?: number;
+  creator_bio?: string;
+  creator_angles?: string;
+  creator_seed_info?: string;
   ai_provider?: 'gemini' | 'openai' | 'anthropic' | 'groq' | 'openrouter' | 'deepseek';
   ai_model?: string;
   gemini_api_key?: string;
@@ -299,6 +303,8 @@ export interface CreatorWatchlist {
   signature_hooks?: string[];
   personal_notes?: string;
   original_angles?: string;
+  seed_angles?: string[];
+  seed_info?: string;
 }
 
 export interface IdeasSynthesizeRequest {
@@ -322,6 +328,8 @@ export interface CreatorInspectResult {
   original_angles: string;
   pacing_style: string;
   signature_hooks: string[];
+  seed_angles?: string[];
+  seed_info?: string;
   recent_titles: string[];
   error?: string;
 }

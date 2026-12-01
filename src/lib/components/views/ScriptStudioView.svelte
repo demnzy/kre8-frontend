@@ -58,14 +58,43 @@
   let activeVersionNumber = $state<number | null>(null);
 
   const REVISION_CHIPS = [
-    { label: '⚡ Make Punchier', prompt: 'Make the dialogue punchier, cut filler words, and intensify the delivery.' },
-    { label: '⏱️ Shorten to 30s', prompt: 'Condense this script to a tight 30-second pacing with fast cuts.' },
-    { label: '⏱️ Shorten to 60s', prompt: 'Structure this script for an exact 60-second runtime with rhythmic pacing.' },
-    { label: '🎣 Spice up Hook', prompt: 'Rewrite the opening hook to be more provocative, surprising, and high-retention.' },
-    { label: '🗣️ More Conversational', prompt: 'Make the dialogue feel natural, authentic, and spoken like a direct conversation.' },
-    { label: '📌 Add Step-by-Step Breakdown', prompt: 'Structure the core points into numbered step-by-step takeaways.' },
-    { label: '🚀 Stronger CTA', prompt: 'Strengthen the closing call to action to boost comments and follows.' }
+    { label: 'Expand to 60s', prompt: 'Expand this script to a full 60-second runtime (~150 spoken words) with concrete examples and a mid-video re-hook.' },
+    { label: 'Expand to 90s', prompt: 'Expand this script to a rich 90-second runtime (~225 spoken words) with deeper proof, a twist, and smooth scene transitions.' },
+    { label: 'Expand to 2 min', prompt: 'Expand this script to a full 2-minute runtime (~300 spoken words) with structured beats, real trade-offs, and pattern interrupts.' },
+    { label: 'Sharpen Angle', prompt: 'Rewrite with a sharper, less obvious angle—cut generic advice and add specific proof or contrast.' },
+    { label: 'Stronger Hook', prompt: 'Rewrite the opening hook to start inside the tension immediately with zero generic intro filler.' },
+    { label: 'More Conversational', prompt: 'Make the dialogue sound natural, direct, and spoken like a real conversation.' },
+    { label: 'Stronger CTA', prompt: 'Strengthen the closing call to action so it feels natural and drives comments.' }
   ];
+
+  const DURATION_PRESETS = [
+    { value: 45, label: '45s (~110w)' },
+    { value: 60, label: '60s (~150w)' },
+    { value: 90, label: '90s (~225w)' },
+    { value: 120, label: '2 min (~300w)' },
+    { value: 180, label: '3 min (~450w)' },
+    { value: 300, label: '5 min (~750w)' },
+    { value: 480, label: '8 min (~1.2k w)' },
+    { value: 600, label: '10 min (~1.5k w)' }
+  ];
+
+  const ANGLE_OPTIONS = [
+    { value: 'auto', label: 'Auto (Smartest)' },
+    { value: 'contrarian', label: 'Contrarian / Myth-Buster' },
+    { value: 'deep_dive', label: 'Hidden Mechanism' },
+    { value: 'case_study', label: 'Real Case Study' },
+    { value: 'story', label: 'Story & Stakes' },
+    { value: 'playbook', label: 'Step-by-Step Playbook' },
+    { value: 'future_shift', label: 'What Happens Next' }
+  ];
+
+  function formatDurationLabel(sec?: number): string {
+    const s = sec || 60;
+    if (s < 60) return `${s}s`;
+    const mins = Math.floor(s / 60);
+    const rem = s % 60;
+    return rem ? `${mins}m ${rem}s` : `${mins}m`;
+  }
 
   let activeProviderName = $derived.by(() => {
     const p = appState.preferences.ai_provider || 'gemini';
@@ -92,13 +121,84 @@
   let promptTopic = $state('');
   let promptTone = $state('Conversational & Punchy');
   let promptFormat = $state('Short Video');
-  let promptDuration = $state(60);
+  let promptDuration = $state(appState.preferences.default_script_duration || 60);
+  let customDurationMode = $state(false);
+  let promptAngle = $state('auto');
+  let lastChosenAngle = $state<string | null>(null);
+
+  // Quick Creator Context / Seed Info Panel
+  let showSeedPanel = $state(false);
+  let isSavingSeed = $state(false);
+  let seedBioInput = $state('');
+  let seedAnglesInput = $state('');
+  let seedInfoInput = $state('');
 
   let watchlistCreators = $state<CreatorWatchlist[]>([]);
   let selectedCreatorId = $state<number | null>(null);
   let activeCreator = $derived(
     selectedCreatorId ? (watchlistCreators.find(c => c.id === selectedCreatorId) || null) : null
   );
+
+  let hasActiveSeedContext = $derived.by(() => {
+    if (activeCreator) {
+      return !!(
+        (activeCreator.seed_info && activeCreator.seed_info.trim()) ||
+        (activeCreator.seed_angles && activeCreator.seed_angles.length > 0) ||
+        (activeCreator.original_angles && activeCreator.original_angles.trim())
+      );
+    }
+    return !!(
+      (appState.preferences.creator_bio && appState.preferences.creator_bio.trim()) ||
+      (appState.preferences.creator_angles && appState.preferences.creator_angles.trim()) ||
+      (appState.preferences.creator_seed_info && appState.preferences.creator_seed_info.trim())
+    );
+  });
+
+  function openSeedPanel() {
+    if (activeCreator) {
+      seedBioInput = activeCreator.original_angles || '';
+      seedAnglesInput = (activeCreator.seed_angles || []).join('\n');
+      seedInfoInput = activeCreator.seed_info || '';
+    } else {
+      seedBioInput = appState.preferences.creator_bio || '';
+      seedAnglesInput = appState.preferences.creator_angles || '';
+      seedInfoInput = appState.preferences.creator_seed_info || '';
+    }
+    showSeedPanel = !showSeedPanel;
+  }
+
+  async function handleSaveSeedContext() {
+    if (isSavingSeed) return;
+    isSavingSeed = true;
+    try {
+      if (activeCreator) {
+        const parsedAngles = seedAnglesInput
+          .split('\n')
+          .map(a => a.trim())
+          .filter(Boolean);
+        const updated = await api.updateWatchlist(activeCreator.id, {
+          original_angles: seedBioInput.trim() || undefined,
+          seed_angles: parsedAngles,
+          seed_info: seedInfoInput.trim() || undefined
+        });
+        watchlistCreators = watchlistCreators.map(c => (c.id === updated.id ? updated : c));
+        appState.showToast(`Saved seed context for ${activeCreator.creator_name}`, 'success');
+      } else {
+        const updated = await api.updatePreferences({
+          creator_bio: seedBioInput.trim(),
+          creator_angles: seedAnglesInput.trim(),
+          creator_seed_info: seedInfoInput.trim()
+        });
+        appState.preferences = updated;
+        appState.showToast('Saved your creator context for script generation', 'success');
+      }
+      showSeedPanel = false;
+    } catch (e: any) {
+      appState.showToast(e.message || 'Could not save creator context', 'error');
+    } finally {
+      isSavingSeed = false;
+    }
+  }
 
   onMount(loadScripts);
 
@@ -234,7 +334,7 @@
         const nextVer = (activeScript.versions?.length || 0) + 1;
         const newVer: ScriptVersion = {
           version: nextVer,
-          label: instruction.length > 24 ? instruction.slice(0, 22) + '...' : instruction,
+          label: rawInstruction.length > 24 ? rawInstruction.slice(0, 22) + '...' : rawInstruction,
           full_script: res.revised_script,
           clips: res.revised_clips || activeScript.clips || [],
           timestamp: new Date().toISOString()
@@ -261,7 +361,7 @@
     } catch (e: any) {
       // Restore typed instruction so the creator doesn't have to retype it
       if (!customPrompt && !revisionInput) {
-        revisionInput = instruction;
+        revisionInput = rawInstruction;
       }
       appState.showToast(e.message || 'Revision failed', 'error');
       revisionLog = [
@@ -306,6 +406,7 @@
         tone: tone,
         format: format,
         target_duration_seconds: duration,
+        angle_strategy: promptAngle,
         custom_instructions: customInstructions || pendingCustomInstructions,
         creator_watchlist_id: selectedCreatorId || undefined,
         creator_style: activeCreator ? {
@@ -315,9 +416,12 @@
           pacing_style: activeCreator.pacing_style,
           signature_hooks: activeCreator.signature_hooks,
           personal_notes: activeCreator.personal_notes,
-          original_angles: activeCreator.original_angles
+          original_angles: activeCreator.original_angles,
+          seed_angles: activeCreator.seed_angles,
+          seed_info: activeCreator.seed_info
         } : undefined
       });
+      lastChosenAngle = res.chosen_angle || null;
 
       const saved = await api.createScript({
         content_item_id: contentItemId ?? activeScript?.content_item_id,
@@ -639,7 +743,7 @@
 
     <!-- Generation Control Bar (Dedicated Line) -->
     <div class="pt-3 border-t border-purple-900/40 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2">
         <!-- Video Type Dropdown -->
         <div class="flex items-center gap-1.5 px-2.5 py-1.5 bg-black border border-purple-900/60 text-xs font-mono">
           <Film class="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -649,16 +753,85 @@
             onchange={(e) => {
               const val = e.currentTarget.value;
               promptFormat = val;
-              if (val === 'Short Video') promptDuration = 60;
-              else if (val === 'YouTube Long') promptDuration = 240;
-              else if (val === 'LinkedIn Post') promptDuration = 90;
+              if (val === 'Short Video') promptDuration = Math.max(promptDuration, 60);
+              else if (val === 'YouTube Long') promptDuration = 300;
+              else if (val === 'LinkedIn Post') promptDuration = 120;
+              customDurationMode = !DURATION_PRESETS.some(p => p.value === promptDuration);
               if (activeScript) activeScript.target_duration_seconds = promptDuration;
             }}
-            class="bg-transparent text-amber-300 font-mono text-xs focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[180px] truncate"
+            class="bg-transparent text-amber-300 font-mono text-xs focus:outline-none cursor-pointer max-w-[130px] truncate"
           >
-            <option value="Short Video" class="bg-[#10071c] text-amber-300">Short Video (60s)</option>
-            <option value="YouTube Long" class="bg-[#10071c] text-amber-300">YouTube Long (3-5m)</option>
+            <option value="Short Video" class="bg-[#10071c] text-amber-300">Short Video</option>
+            <option value="YouTube Long" class="bg-[#10071c] text-amber-300">YouTube Long</option>
             <option value="LinkedIn Post" class="bg-[#10071c] text-amber-300">LinkedIn Video</option>
+          </select>
+        </div>
+
+        <!-- Script Length Picker -->
+        <div class="flex items-center gap-1.5 px-2.5 py-1.5 bg-black border border-purple-900/60 text-xs font-mono">
+          <Clock class="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span class="text-slate-400 shrink-0">Length:</span>
+          {#if customDurationMode}
+            <input
+              type="number"
+              min={35}
+              max={1800}
+              step={15}
+              bind:value={promptDuration}
+              onchange={() => {
+                if (promptDuration < 35) promptDuration = 45;
+                if (activeScript) activeScript.target_duration_seconds = promptDuration;
+              }}
+              class="w-16 bg-purple-950/60 border border-purple-800 px-1.5 py-0.5 text-amber-300 text-xs font-mono focus:outline-none focus:border-amber-400"
+            />
+            <span class="text-slate-400 text-[11px]">sec</span>
+            <button
+              type="button"
+              onclick={() => {
+                customDurationMode = false;
+                if (!DURATION_PRESETS.some(p => p.value === promptDuration)) {
+                  promptDuration = 90;
+                  if (activeScript) activeScript.target_duration_seconds = 90;
+                }
+              }}
+              class="text-[10px] text-slate-400 hover:text-amber-300 ml-0.5"
+              title="Back to presets"
+            >
+              Presets
+            </button>
+          {:else}
+            <select
+              value={DURATION_PRESETS.some(p => p.value === promptDuration) ? String(promptDuration) : 'custom'}
+              onchange={(e) => {
+                const val = e.currentTarget.value;
+                if (val === 'custom') {
+                  customDurationMode = true;
+                } else {
+                  promptDuration = Number(val);
+                  if (activeScript) activeScript.target_duration_seconds = promptDuration;
+                }
+              }}
+              class="bg-transparent text-amber-300 font-mono text-xs focus:outline-none cursor-pointer"
+            >
+              {#each DURATION_PRESETS as preset}
+                <option value={String(preset.value)} class="bg-[#10071c] text-amber-300">{preset.label}</option>
+              {/each}
+              <option value="custom" class="bg-[#10071c] text-purple-300">Custom length...</option>
+            </select>
+          {/if}
+        </div>
+
+        <!-- Smart Angle Lens Picker -->
+        <div class="flex items-center gap-1.5 px-2.5 py-1.5 bg-black border border-purple-900/60 text-xs font-mono">
+          <Zap class="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span class="text-slate-400 shrink-0">Angle:</span>
+          <select
+            bind:value={promptAngle}
+            class="bg-transparent text-amber-300 font-mono text-xs focus:outline-none cursor-pointer max-w-[155px] truncate"
+          >
+            {#each ANGLE_OPTIONS as opt}
+              <option value={opt.value} class="bg-[#10071c] text-amber-300">{opt.label}</option>
+            {/each}
           </select>
         </div>
 
@@ -671,10 +844,11 @@
               onchange={(e) => {
                 const val = e.currentTarget.value;
                 selectedCreatorId = val ? Number(val) : null;
+                showSeedPanel = false;
               }}
-              class="bg-transparent text-amber-300 font-mono text-xs focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[200px] truncate"
+              class="bg-transparent text-amber-300 font-mono text-xs focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[180px] truncate"
             >
-              <option value="" class="bg-[#10071c] text-slate-300">Default Voice</option>
+              <option value="" class="bg-[#10071c] text-slate-300">Your Voice</option>
               {#each watchlistCreators as creator}
                 <option value={creator.id} class="bg-[#10071c] text-amber-300">
                   {creator.creator_name} ({creator.handle})
@@ -683,6 +857,21 @@
             </select>
           </div>
         {/if}
+
+        <!-- Quick Creator Seed Context Toggle -->
+        <button
+          type="button"
+          onclick={openSeedPanel}
+          class="flex items-center gap-1.5 px-2.5 py-1.5 border text-xs font-mono transition-colors {showSeedPanel
+            ? 'bg-amber-400/15 border-amber-400 text-amber-300'
+            : hasActiveSeedContext
+              ? 'bg-emerald-950/30 border-emerald-700/60 text-emerald-300 hover:border-amber-400/60'
+              : 'bg-black border-purple-900/60 text-slate-300 hover:border-amber-400/60'}"
+          title="Edit creator angles and reference info used by AI script generation"
+        >
+          <span class="w-1.5 h-1.5 rounded-full {hasActiveSeedContext ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+          <span>{activeCreator ? `${activeCreator.creator_name} Seed` : 'Creator Seed'}</span>
+        </button>
       </div>
 
       <button
@@ -701,9 +890,98 @@
         class="flex items-center gap-2 px-5 py-2 bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold font-display tracking-wider transition-all disabled:opacity-50 shadow-md shrink-0"
       >
         <Sparkles class="w-4 h-4 text-black shrink-0 {isGenerating ? 'animate-spin' : ''}" />
-        <span>{isGenerating ? 'Generating...' : `Generate Script with ${activeProviderName}`}</span>
+        <span>{isGenerating ? 'Generating...' : `Generate Script (${formatDurationLabel(promptDuration)})`}</span>
       </button>
     </div>
+
+    <!-- Inline Creator Angle & Info Seeding Panel -->
+    {#if showSeedPanel}
+      <div class="p-4 bg-black/80 border border-amber-400/40 space-y-3">
+        <div class="flex items-center justify-between border-b border-purple-900/40 pb-2">
+          <div>
+            <h3 class="text-xs font-bold text-white font-display">
+              {activeCreator ? `Seed Angles & Info for ${activeCreator.creator_name}` : 'Your Creator Seed Context'}
+            </h3>
+            <p class="text-[11px] text-slate-400 font-mono">
+              {activeCreator
+                ? 'Saved to this creator profile and automatically injected whenever you generate scripts in their voice.'
+                : 'Saved to your profile and automatically used in every script you generate.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onclick={() => (showSeedPanel = false)}
+            class="text-xs font-mono text-slate-400 hover:text-white px-2 py-1"
+          >
+            Close
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label for="studio-seed-bio" class="block text-[10px] font-mono text-slate-400 mb-1">
+              {activeCreator ? 'Emulation Notes' : 'About You & Background'}
+            </label>
+            <textarea
+              id="studio-seed-bio"
+              bind:value={seedBioInput}
+              rows={3}
+              placeholder={activeCreator
+                ? 'How to adapt their delivery, pacing, or framing...'
+                : 'Who you are, what you build, and your credibility...'}
+              class="w-full p-2.5 bg-[#0b0414] border border-purple-900 text-xs text-slate-100 font-mono focus:outline-none focus:border-amber-400"
+            ></textarea>
+          </div>
+
+          <div>
+            <label for="studio-seed-angles" class="block text-[10px] font-mono text-slate-400 mb-1">
+              {activeCreator ? 'Seeded Angles (one per line)' : 'Go-To Angles & Beliefs'}
+            </label>
+            <textarea
+              id="studio-seed-angles"
+              bind:value={seedAnglesInput}
+              rows={3}
+              placeholder={activeCreator
+                ? 'One reusable angle per line...\nContrarian take on popular tools\nBehind-the-scenes breakdown'
+                : 'Your signature takes, contrarian views, or recurring themes...'}
+              class="w-full p-2.5 bg-[#0b0414] border border-purple-900 text-xs text-slate-100 font-mono focus:outline-none focus:border-amber-400"
+            ></textarea>
+          </div>
+
+          <div>
+            <label for="studio-seed-info" class="block text-[10px] font-mono text-slate-400 mb-1">
+              Reference Info & Facts
+            </label>
+            <textarea
+              id="studio-seed-info"
+              bind:value={seedInfoInput}
+              rows={3}
+              placeholder="Products, stories, audience pain points, vocabulary, or rules the AI should know..."
+              class="w-full p-2.5 bg-[#0b0414] border border-purple-900 text-xs text-slate-100 font-mono focus:outline-none focus:border-amber-400"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onclick={() => (showSeedPanel = false)}
+            class="px-3 py-1.5 text-xs font-mono text-slate-400 hover:text-white"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onclick={handleSaveSeedContext}
+            disabled={isSavingSeed}
+            class="flex items-center gap-1.5 px-4 py-1.5 bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold font-display disabled:opacity-50"
+          >
+            <Save class="w-3.5 h-3.5" />
+            <span>{isSavingSeed ? 'Saving...' : 'Save Context'}</span>
+          </button>
+        </div>
+      </div>
+    {/if}
 
     <!-- Saved Scripts Switcher Bar -->
     {#if scripts.length > 0}
@@ -767,10 +1045,27 @@
                 </span>
               {/if}
               <span class="swiss-tag px-2 py-1 bg-black border border-purple-900 text-amber-400">
-                ~{estimatedDurationSec}s [{wordCount} words]
+                ~{estimatedDurationSec}s / {formatDurationLabel(activeScript.target_duration_seconds)} [{wordCount} words]
               </span>
             </div>
           </div>
+
+          {#if lastChosenAngle}
+            <div class="p-3 bg-purple-950/30 border border-purple-800/50 flex items-start justify-between gap-3 text-xs font-mono">
+              <div class="space-y-0.5">
+                <span class="text-[10px] text-amber-400 font-bold uppercase tracking-wider">Script Angle</span>
+                <p class="text-slate-200 leading-relaxed">{lastChosenAngle}</p>
+              </div>
+              <button
+                type="button"
+                onclick={() => (lastChosenAngle = null)}
+                class="text-slate-500 hover:text-slate-300 text-xs shrink-0"
+                title="Dismiss"
+              >
+                ✕
+              </button>
+            </div>
+          {/if}
 
           <!-- Version History Bar -->
           {#if activeScript.versions && activeScript.versions.length > 0}

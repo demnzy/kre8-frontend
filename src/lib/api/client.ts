@@ -44,7 +44,7 @@ const TOKEN_KEY = 'kre8_token';
 const USER_KEY = 'kre8_current_user';
 const MODULE_KEY = 'kre8_active_module';
 const DEFAULT_TIMEOUT_MS = 20_000;
-const AI_TIMEOUT_MS = 90_000;
+const AI_TIMEOUT_MS = 120_000;
 const VOICE_TIMEOUT_MS = 180_000;
 
 export type ApiErrorKind = 'network' | 'timeout' | 'http';
@@ -285,12 +285,14 @@ export const api = {
     format?: string;
     tone?: string;
     target_duration_seconds?: number;
+    angle_strategy?: string;
     custom_instructions?: string;
     creator_watchlist_id?: number;
     creator_style?: Record<string, any>;
   }) =>
     request<{
       title: string;
+      chosen_angle?: string;
       hooks: string[];
       ctas: string[];
       full_script: string;

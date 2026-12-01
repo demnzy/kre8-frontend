@@ -55,6 +55,10 @@
     preferred_tone: 'Informative & Engaging',
     preferred_platforms: ['YouTube', 'LinkedIn', 'TikTok', 'X'],
     weekly_post_goal: 3,
+    default_script_duration: 60,
+    creator_bio: '',
+    creator_angles: '',
+    creator_seed_info: '',
     ai_provider: 'gemini',
     ai_model: 'gemini-2.5-flash',
     news_region: 'GLOBAL'
@@ -387,6 +391,83 @@
           placeholder="AI, LLM, autonomous agents, coding, tech news"
           class="w-full px-3.5 py-2 bg-black border border-purple-900 text-white text-xs font-mono focus:border-amber-400"
         />
+      </div>
+    </div>
+
+    <!-- Creator Context & Script Seeding -->
+    <div class="swiss-card p-6 border border-purple-900/50 bg-[#10071c] space-y-4">
+      <div class="border-b border-purple-900/40 pb-3">
+        <div class="flex items-center gap-2">
+          <Sparkles class="w-4 h-4 text-amber-400" />
+          <h2 class="text-sm font-bold text-white font-display">Creator Context & Script Seeding</h2>
+        </div>
+        <p class="text-xs text-slate-400 mt-1">
+          Share your background, go-to angles, and key facts so every AI-generated script sounds like you.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="swiss-target-audience" class="block swiss-tag text-slate-400 mb-1">Target Audience</label>
+          <input
+            id="swiss-target-audience"
+            type="text"
+            bind:value={prefs.target_audience}
+            placeholder="e.g. Solo founders, developers, and early-stage builders"
+            class="w-full px-3.5 py-2 bg-black border border-purple-900 text-white text-xs font-mono focus:border-amber-400"
+          />
+        </div>
+
+        <div>
+          <label for="swiss-default-duration" class="block swiss-tag text-slate-400 mb-1">Default Script Length</label>
+          <select
+            id="swiss-default-duration"
+            bind:value={prefs.default_script_duration}
+            class="w-full px-3.5 py-2 bg-black border border-purple-900 text-white text-xs font-mono focus:border-amber-400 cursor-pointer"
+          >
+            <option value={45}>45 seconds (~110 words)</option>
+            <option value={60}>60 seconds (~150 words)</option>
+            <option value={90}>90 seconds (~225 words)</option>
+            <option value={120}>2 minutes (~300 words)</option>
+            <option value={180}>3 minutes (~450 words)</option>
+            <option value={300}>5 minutes (~750 words)</option>
+            <option value={480}>8 minutes (~1,200 words)</option>
+            <option value={600}>10 minutes (~1,500 words)</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label for="swiss-creator-bio" class="block swiss-tag text-slate-400 mb-1">About You & Background</label>
+        <textarea
+          id="swiss-creator-bio"
+          bind:value={prefs.creator_bio}
+          rows={2}
+          placeholder="Who you are, what you've built or experienced, and why your audience trusts your perspective..."
+          class="w-full px-3.5 py-2 bg-black border border-purple-900 text-white text-xs font-mono focus:border-amber-400"
+        ></textarea>
+      </div>
+
+      <div>
+        <label for="swiss-creator-angles" class="block swiss-tag text-slate-400 mb-1">Signature Angles & Beliefs</label>
+        <textarea
+          id="swiss-creator-angles"
+          bind:value={prefs.creator_angles}
+          rows={3}
+          placeholder="Your recurring takes, contrarian views, or framing style (e.g. 'Focus on real execution over hype', 'Always show concrete numbers and trade-offs')..."
+          class="w-full px-3.5 py-2 bg-black border border-purple-900 text-white text-xs font-mono focus:border-amber-400"
+        ></textarea>
+      </div>
+
+      <div>
+        <label for="swiss-creator-seed-info" class="block swiss-tag text-slate-400 mb-1">Reference Info & Rules</label>
+        <textarea
+          id="swiss-creator-seed-info"
+          bind:value={prefs.creator_seed_info}
+          rows={3}
+          placeholder="Products, personal stories, audience pain points, examples to weave in, or phrases/topics to avoid..."
+          class="w-full px-3.5 py-2 bg-black border border-purple-900 text-white text-xs font-mono focus:border-amber-400"
+        ></textarea>
       </div>
     </div>
 

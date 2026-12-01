@@ -115,6 +115,9 @@
   let newHookInput = $state('');
   let newCreatorNotes = $state('');
   let newCreatorAngles = $state('');
+  let newCreatorSeedAngles = $state<string[]>([]);
+  let newSeedAngleInput = $state('');
+  let newCreatorSeedInfo = $state('');
   let inspectedRecentTitles = $state<string[]>([]);
   let copiedHookId = $state<string | null>(null);
   let newsError = $state<string | null>(null);
@@ -238,6 +241,9 @@
     newHookInput = '';
     newCreatorNotes = '';
     newCreatorAngles = '';
+    newCreatorSeedAngles = [];
+    newSeedAngleInput = '';
+    newCreatorSeedInfo = '';
     inspectedRecentTitles = [];
     showAddWatchlist = true;
   }
@@ -259,6 +265,9 @@
     newHookInput = '';
     newCreatorNotes = creator.personal_notes || '';
     newCreatorAngles = creator.original_angles || '';
+    newCreatorSeedAngles = creator.seed_angles ? [...creator.seed_angles] : [];
+    newSeedAngleInput = '';
+    newCreatorSeedInfo = creator.seed_info || '';
     inspectedRecentTitles = [];
     showAddWatchlist = true;
   }
@@ -286,6 +295,8 @@
         newCreatorNotes = res.personal_notes || '';
         newCreatorAngles = res.original_angles || '';
         newCreatorHooks = res.signature_hooks && res.signature_hooks.length > 0 ? res.signature_hooks : newCreatorHooks;
+        newCreatorSeedAngles = res.seed_angles && res.seed_angles.length > 0 ? res.seed_angles : newCreatorSeedAngles;
+        newCreatorSeedInfo = res.seed_info || newCreatorSeedInfo;
         inspectedRecentTitles = res.recent_titles || [];
         appState.showToast(`Found ${res.creator_name}!`, 'success');
         watchlistStep = 2;
@@ -306,6 +317,16 @@
 
   function removeHookFormula(index: number) {
     newCreatorHooks = newCreatorHooks.filter((_, i) => i !== index);
+  }
+
+  function addSeedAngle() {
+    if (!newSeedAngleInput.trim()) return;
+    newCreatorSeedAngles = [...newCreatorSeedAngles, newSeedAngleInput.trim()];
+    newSeedAngleInput = '';
+  }
+
+  function removeSeedAngle(index: number) {
+    newCreatorSeedAngles = newCreatorSeedAngles.filter((_, i) => i !== index);
   }
 
   function copyHookToClipboard(hook: string, idStr: string) {
@@ -344,7 +365,9 @@
           pacing_style: newCreatorPacing.trim() || undefined,
           signature_hooks: newCreatorHooks,
           personal_notes: newCreatorNotes.trim(),
-          original_angles: newCreatorAngles.trim()
+          original_angles: newCreatorAngles.trim(),
+          seed_angles: newCreatorSeedAngles,
+          seed_info: newCreatorSeedInfo.trim() || undefined
         });
         watchlist = watchlist.map(w => (w.id === updated.id ? updated : w));
         appState.showToast(`Updated ${updated.creator_name}`, 'success');
@@ -360,7 +383,9 @@
           pacing_style: newCreatorPacing.trim() || undefined,
           signature_hooks: newCreatorHooks,
           personal_notes: newCreatorNotes.trim(),
-          original_angles: newCreatorAngles.trim()
+          original_angles: newCreatorAngles.trim(),
+          seed_angles: newCreatorSeedAngles,
+          seed_info: newCreatorSeedInfo.trim() || undefined
         });
         watchlist = [...watchlist, entry];
         appState.showToast(`Added ${entry.creator_name} to watchlist`, 'success');
@@ -1069,6 +1094,59 @@
                 {/if}
               </div>
 
+              <!-- Seeded Angles & Creator Knowledge -->
+              <div class="space-y-2 p-3.5 bg-black/50 border border-purple-900/70">
+                <div class="flex items-center justify-between">
+                  <label class="block text-xs font-mono text-amber-400 font-bold uppercase tracking-wider">
+                    Seeded Angles
+                  </label>
+                  <span class="text-[11px] font-mono text-slate-500">Used when generating scripts for this creator</span>
+                </div>
+                <div class="flex gap-2">
+                  <input
+                    type="text"
+                    bind:value={newSeedAngleInput}
+                    placeholder="Add angle (e.g. 'Contrarian breakdown of common myths')"
+                    class="flex-1 px-3 py-1.5 bg-black border border-purple-900 text-white text-xs font-mono focus:outline-none focus:border-amber-400"
+                    onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSeedAngle(); } }}
+                  />
+                  <button
+                    type="button"
+                    onclick={addSeedAngle}
+                    class="px-3.5 py-1.5 bg-purple-900 text-amber-300 hover:bg-purple-800 text-xs font-mono font-bold"
+                  >
+                    + Add Angle
+                  </button>
+                </div>
+                {#if newCreatorSeedAngles.length > 0}
+                  <div class="space-y-1.5 pt-1">
+                    {#each newCreatorSeedAngles as angle, idx}
+                      <div class="flex items-center justify-between gap-2 p-2 bg-black border border-purple-900/80 text-xs font-mono text-slate-200">
+                        <span class="truncate">{angle}</span>
+                        <button
+                          type="button"
+                          onclick={() => removeSeedAngle(idx)}
+                          class="text-slate-500 hover:text-rose-400 text-xs px-1"
+                          title="Remove angle"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-mono text-slate-400 mb-1">Creator Seed Info & Context</label>
+                <textarea
+                  bind:value={newCreatorSeedInfo}
+                  placeholder="Key background, recurring themes, audience expectations, vocabulary, or facts the AI should know when writing in this creator's voice..."
+                  rows={3}
+                  class="w-full px-3.5 py-2 bg-black border border-purple-900 text-white text-xs font-mono focus:outline-none focus:border-amber-400"
+                ></textarea>
+              </div>
+
               <!-- Notes & Angles -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1234,6 +1312,25 @@
                 <div class="p-2.5 bg-purple-950/40 border border-purple-800/40 text-[11px] text-slate-300 font-mono leading-relaxed">
                   <span class="text-amber-400 font-bold block mb-0.5">Emulation Angle:</span>
                   {creator.original_angles}
+                </div>
+              {/if}
+
+              <!-- Seeded Angles & Info -->
+              {#if (creator.seed_angles && creator.seed_angles.length > 0) || creator.seed_info}
+                <div class="p-2.5 bg-emerald-950/20 border border-emerald-800/40 space-y-1.5 text-[11px] font-mono">
+                  <span class="text-emerald-400 font-bold block">Script Seed Context</span>
+                  {#if creator.seed_angles && creator.seed_angles.length > 0}
+                    <div class="flex flex-wrap gap-1">
+                      {#each creator.seed_angles.slice(0, 4) as sa}
+                        <span class="px-1.5 py-0.5 bg-black/70 border border-emerald-900/60 text-emerald-200 text-[10px]">
+                          {sa}
+                        </span>
+                      {/each}
+                    </div>
+                  {/if}
+                  {#if creator.seed_info}
+                    <p class="text-slate-300 leading-relaxed line-clamp-3">{creator.seed_info}</p>
+                  {/if}
                 </div>
               {/if}
             </div>
