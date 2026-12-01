@@ -59,9 +59,20 @@
     breathCount: number;
   }
 
+  const MIN_SPEED = 0.2;
+  const MAX_SPEED = 2.0;
+  const SPEED_STEP = 0.05;
+  const PACE_PRESETS = [
+    { id: 'very-slow', label: 'Very Slow', speed: 0.35 },
+    { id: 'news', label: 'News', speed: 0.6 },
+    { id: 'steady', label: 'Steady', speed: 0.8 },
+    { id: 'normal', label: 'Normal', speed: 1.0 },
+    { id: 'brisk', label: 'Brisk', speed: 1.25 }
+  ];
+
   let currentSceneIndex = $state(0);
   let isPlaying = $state(false);
-  let playbackSpeed = $state(1.0); // 0.5 to 2.0 with 0.05 granular steps
+  let playbackSpeed = $state(1.0); // 0.20 to 2.00 with 0.05 granular steps
   let fontSize = $state<'md' | 'lg' | 'xl' | '2xl'>('xl');
   let isMirrored = $state(false);
   let isFullscreen = $state(false);
@@ -142,6 +153,23 @@
   });
 
   let activeScene = $derived(preparedScenes[currentSceneIndex] || preparedScenes[0]);
+
+  let effectiveWpm = $derived.by(() => {
+    if (activeScene && activeScene.wordCount > 0 && activeScene.duration > 0) {
+      return Math.max(20, Math.round((activeScene.wordCount / activeScene.duration) * 60 * playbackSpeed));
+    }
+    return Math.round(135 * playbackSpeed);
+  });
+
+  let activePaceLabel = $derived.by(() => {
+    const match = PACE_PRESETS.find(p => Math.abs(p.speed - playbackSpeed) < 0.025);
+    if (match) return match.label;
+    if (playbackSpeed <= 0.45) return 'Very Slow';
+    if (playbackSpeed <= 0.7) return 'News';
+    if (playbackSpeed <= 0.9) return 'Steady';
+    if (playbackSpeed <= 1.15) return 'Normal';
+    return 'Fast';
+  });
 
   let totalScriptDurationSec = $derived(
     preparedScenes.reduce((acc, s) => acc + s.duration, 0)
@@ -503,10 +531,10 @@
       showBreathMarkers = !showBreathMarkers;
     } else if (e.key === '[' || e.key === '-') {
       e.preventDefault();
-      playbackSpeed = Math.max(0.5, Number((playbackSpeed - 0.05).toFixed(2)));
+      playbackSpeed = Math.max(MIN_SPEED, Number((playbackSpeed - SPEED_STEP).toFixed(2)));
     } else if (e.key === ']' || e.key === '=' || e.key === '+') {
       e.preventDefault();
-      playbackSpeed = Math.min(2.0, Number((playbackSpeed + 0.05).toFixed(2)));
+      playbackSpeed = Math.min(MAX_SPEED, Number((playbackSpeed + SPEED_STEP).toFixed(2)));
     } else if (e.key === 'Escape') {
       if (document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
@@ -627,14 +655,37 @@
         </span>
       </div>
 
-      <!-- Right: Granular Speed Slider & Minimalist Controls -->
+      <!-- Right: Pace Presets, Granular Speed Slider & Minimalist Controls -->
       <div class="flex items-center gap-2 shrink-0">
-        <!-- Granular Speed Slider (0.50x to 2.00x) -->
-        <div class="flex items-center gap-1.5 px-2 py-1 bg-black border border-purple-900/60 rounded text-xs font-mono" title={`Playback Speed: ${playbackSpeed.toFixed(2)}x (~${Math.round(135 * playbackSpeed)} WPM)`}>
+        <!-- Quick Pace Preset Selector -->
+        <select
+          value={PACE_PRESETS.find(p => Math.abs(p.speed - playbackSpeed) < 0.025)?.id ?? 'custom'}
+          onchange={(e) => {
+            const preset = PACE_PRESETS.find(p => p.id === e.currentTarget.value);
+            if (preset) playbackSpeed = preset.speed;
+          }}
+          class="hidden md:block px-2 py-1 bg-black border border-purple-900/60 hover:border-amber-400/50 rounded text-[11px] font-mono text-amber-300 focus:outline-none cursor-pointer"
+          title={`Reading pace: ${activePaceLabel} (~${effectiveWpm} WPM)`}
+        >
+          {#each PACE_PRESETS as preset}
+            <option value={preset.id} class="bg-[#10071c] text-amber-300">
+              {preset.label} ({preset.speed.toFixed(2)}x)
+            </option>
+          {/each}
+          <option value="custom" class="bg-[#10071c] text-slate-300">
+            Custom ({playbackSpeed.toFixed(2)}x)
+          </option>
+        </select>
+
+        <!-- Granular Speed Slider (0.20x to 2.00x) -->
+        <div
+          class="flex items-center gap-1.5 px-2 py-1 bg-black border border-purple-900/60 rounded text-xs font-mono"
+          title={`Playback Speed: ${playbackSpeed.toFixed(2)}x (${activePaceLabel}, ~${effectiveWpm} WPM)`}
+        >
           <Gauge class="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <button
             type="button"
-            onclick={() => (playbackSpeed = Math.max(0.5, Number((playbackSpeed - 0.05).toFixed(2))))}
+            onclick={() => (playbackSpeed = Math.max(MIN_SPEED, Number((playbackSpeed - SPEED_STEP).toFixed(2))))}
             class="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-white font-bold leading-none"
             title="Slower by -0.05x (Key: [)"
           >
@@ -642,15 +693,15 @@
           </button>
           <input
             type="range"
-            min="0.5"
-            max="2.0"
-            step="0.05"
+            min={MIN_SPEED}
+            max={MAX_SPEED}
+            step={SPEED_STEP}
             bind:value={playbackSpeed}
-            class="w-14 sm:w-20 h-1 accent-amber-400 bg-purple-950 rounded cursor-pointer"
+            class="w-16 sm:w-24 h-1 accent-amber-400 bg-purple-950 rounded cursor-pointer"
           />
           <button
             type="button"
-            onclick={() => (playbackSpeed = Math.min(2.0, Number((playbackSpeed + 0.05).toFixed(2))))}
+            onclick={() => (playbackSpeed = Math.min(MAX_SPEED, Number((playbackSpeed + SPEED_STEP).toFixed(2))))}
             class="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-white font-bold leading-none"
             title="Faster by +0.05x (Key: ])"
           >
@@ -658,6 +709,9 @@
           </button>
           <span class="text-[10px] font-bold text-amber-300 w-9 text-right font-mono">
             {playbackSpeed.toFixed(2)}x
+          </span>
+          <span class="hidden xl:inline text-[10px] text-slate-400 font-mono pl-1 border-l border-purple-900/60">
+            ~{effectiveWpm} wpm
           </span>
         </div>
 
